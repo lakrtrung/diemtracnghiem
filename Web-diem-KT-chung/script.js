@@ -6,9 +6,7 @@
       const status = document.getElementById("status");
       const results = document.getElementById("results");
       const gradeFiles = new Map();
-      const subjectCatalog = new Map();
       let selectedGrade = "";
-      let hasDirectoryListing = false;
       let isSearching = false;
 
       function showStatus(message, isError = false) {
@@ -51,9 +49,6 @@
         const list = gradeFiles.get(grade) || new Map();
         list.set(key, { filename, subjectName, source });
         gradeFiles.set(grade, list);
-        const catalog = subjectCatalog.get(grade) || new Map();
-        catalog.set(key, subjectName);
-        subjectCatalog.set(grade, catalog);
       }
 
       function filesForGrade(grade) {
@@ -153,58 +148,16 @@
         };
       }
 
-      async function readDirectoryListing(grade) {
-        const response = await fetch(`./${grade}/`, { cache: "no-store" });
-        if (!response.ok) {
-          throw new Error(`Không đọc được danh sách file khối ${grade} (HTTP ${response.status}).`);
-        }
-        const html = await response.text();
-        const documentFromListing = new DOMParser().parseFromString(html, "text/html");
-        const baseUrl = new URL(`./${grade}/`, window.location.href);
-        const files = [];
-        for (const link of documentFromListing.querySelectorAll("a[href]")) {
-          const url = new URL(link.getAttribute("href"), baseUrl);
-          if (url.origin !== baseUrl.origin || !url.pathname.startsWith(baseUrl.pathname)) continue;
-          const filename = decodeURIComponent(url.pathname.slice(baseUrl.pathname.length));
-          if (!filename || filename.includes("/") || !/\.(xlsx|xls)$/i.test(filename) || filename.startsWith("~$")) continue;
-          files.push({ filename, source: url.href });
-        }
-        return files;
-      }
-
-      async function refreshDirectoryListings() {
-        let allLoaded = true;
-        const foundByGrade = new Map();
-        for (const grade of ["10", "11", "12"]) {
-          try {
-            foundByGrade.set(grade, await readDirectoryListing(grade));
-          } catch {
-            allLoaded = false;
-          }
-        }
-        if (!allLoaded) return false;
-        for (const [grade, files] of foundByGrade) {
-          gradeFiles.set(grade, new Map());
-          subjectCatalog.set(grade, new Map());
-          files.forEach(({ filename, source }) => addFile(grade, filename, source));
-        }
-        hasDirectoryListing = true;
-        return true;
-      }
-
-      function listSubjectsForGrade(grade) {
-        const subjects = new Map();
-        for (const [catalogGrade, catalog] of subjectCatalog) {
-          for (const [key, subjectName] of catalog) {
-            if (catalogGrade === grade || !subjects.has(key)) subjects.set(key, subjectName);
-          }
-        }
-        return [...subjects.values()].sort((a, b) => a.localeCompare(b, "vi"));
+      // Tự cập nhật bằng node build.cjs khi triển khai hoặc sửa danh sách này.
+      const files = /* START */{"10":["Li 10 - Ket qua.xlsx","Tin 10 - Ket qua.xlsx"],"11":["Li 11 - Ket qua.xlsx","Su 11 - Ket qua.xlsx","Tin 11 - Ket qua.xlsx","Toan 11 - Ket qua.xlsx"],"12":["Li 12 - Ket qua.xlsx","Tin 12 - Ket qua.xlsx","Toan 12 - Ket qua.xlsx"]}/* END */;
+      for (const [grade, names] of Object.entries(files)) {
+        for (const name of names) addFile(grade, name, "./" + grade + "/" + encodeURIComponent(name));
       }
 
       async function getFileBuffer(source) {
-        const response = await fetch(source);
+        const response = await fetch(source, {cache:"no-store"});
         if (!response.ok) throw new Error(`Không tải được file ${source.split("/").pop()} (HTTP ${response.status}).`);
+        if (/text\/html/i.test(response.headers.get("content-type") || "")) throw new Error("Máy chủ trả về HTML thay cho Excel.");
         return response.arrayBuffer();
       }
 
@@ -222,7 +175,7 @@
           return;
         }
         const selectedFiles = filesForGrade(selectedGrade);
-        if (!selectedFiles.length && !hasDirectoryListing) {
+        if (!selectedFiles.length) {
           showStatus("Dữ liệu điểm hiện chưa sẵn sàng. Vui lòng thử lại sau.", true);
           return;
         }
@@ -232,7 +185,7 @@
         showStatus("Đang tra cứu điểm…");
         const records = [];
         const failures = [];
-        const subjects = listSubjectsForGrade(selectedGrade);
+        const subjects = selectedFiles.map(file => file.subjectName);
         const availableByKey = gradeFiles.get(selectedGrade) || new Map();
 
         for (const subjectName of subjects) {
@@ -274,6 +227,7 @@
 
       grades.forEach((button) => {
         button.addEventListener("click", () => {
+          if (isSearching) return;
           selectedGrade = button.dataset.grade;
           grades.forEach((gradeButton) => {
             gradeButton.setAttribute("aria-pressed", String(gradeButton === button));
@@ -288,5 +242,4 @@
         search();
       });
 
-      refreshDirectoryListings();
     })();
