@@ -60,7 +60,7 @@
         const visibleRecords = records.filter((record) =>
           !record.missing &&
           !record.notFound &&
-          record.values.some((value) => value.trim() !== "")
+          record.hasScore
         );
         if (!visibleRecords.length && !unavailableMessage) {
           clearResults();
@@ -143,6 +143,7 @@
         );
         return {
           subjectName,
+          hasScore: /^(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)$/.test(escapeText(match[5])),
           labels,
           values: [2, 3, 4, 5].map((column) => escapeText(match[column]))
         };
@@ -219,7 +220,9 @@
           ? "Một số file gặp lỗi khi đọc; xem thông báo bên dưới kết quả."
           : availableCount > 0 && notFoundCount === availableCount
             ? "Không tìm thấy số báo danh trong các file môn học đã có."
-            : "Đã tra cứu xong.";
+            : records.some(record => record.hasScore)
+              ? "Đã tra cứu xong."
+              : "Số báo danh này chưa có điểm.";
         showStatus(summary);
         isSearching = false;
         searchButton.disabled = false;
